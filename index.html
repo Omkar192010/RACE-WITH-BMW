@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BMW Drag Race: Choose Your Car and Challenge Friends</title>
+<meta name="claude:search" content="A 2D BMW drag racing game. Choose a BMW M car (M2, M3, M4, M5, M8), pull the clutch, rev, launch on green, shift gears and race a straight 400 metre track against the computer or a friend online using a room code. Like a quarter mile car drag race game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--blue:#1c8dff;--red:#e4002b;--ink:#eef3ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0;overflow:hidden;background:#0b0d1a;color:var(--ink);font-family:'Chakra Petch',system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+#ui.r{justify-content:flex-end}
+#ui:empty{display:none}
+.card{width:min(400px,94vw);max-height:100%;overflow:auto;background:#0b1024ea;border:1px solid #ffffff2a;border-radius:20px;padding:18px 18px;text-align:center;box-shadow:0 20px 60px #000a}
+h1{margin:0 0 6px;font-size:clamp(1.4rem,4.5vw,2rem);line-height:1.1}
+h1 em{font-style:normal;color:var(--blue)}
+p{margin:.4em 0 .9em;opacity:.85;line-height:1.4}
+.btn{display:block;width:100%;margin:8px 0;padding:12px 14px;border:0;border-radius:12px;font:700 1rem 'Chakra Petch',sans-serif;color:#fff;background:linear-gradient(135deg,#1c8dff,#0a4fd1);cursor:pointer;text-transform:uppercase;letter-spacing:.04em;text-decoration:none}
+.btn.red{background:linear-gradient(135deg,#ff2d55,#b3001f)}.btn.ghost{background:#ffffff14;border:1px solid #ffffff33}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+input{width:100%;padding:12px;border-radius:12px;border:2px solid #ffffff33;background:#ffffff10;color:#fff;font:700 1.6rem 'Chakra Petch',sans-serif;text-align:center;letter-spacing:.3em;text-transform:uppercase}
+.code{font-size:2.6rem;font-weight:700;letter-spacing:.3em;color:#ffd24a;margin:4px 0}
+.how{font-size:.8rem;opacity:.7;text-align:left;line-height:1.35}
+.st{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.85rem;text-align:left}.st span{width:70px}
+.st i{flex:1;height:8px;border-radius:6px;background:#ffffff22;overflow:hidden}.st b{display:block;height:100%;background:linear-gradient(90deg,#1c8dff,#53d6ff)}
+#err{color:#ffb4bf}
+textarea{width:100%;padding:10px;border-radius:12px;border:2px solid #ffffff33;background:#ffffff10;color:#fff;font:600 .75rem monospace;resize:none;user-select:text;-webkit-user-select:text;word-break:break-all}
+input{user-select:text;-webkit-user-select:text}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd24a;outline-offset:2px}
+#ctl{position:fixed;inset:0;pointer-events:none}
+#ctl button{position:absolute;pointer-events:auto;touch-action:none;border:2px solid #ffffff55;color:#fff;font:700 .95rem 'Chakra Petch',sans-serif;text-transform:uppercase;background:#0b1024b0;backdrop-filter:blur(4px);-webkit-tap-highlight-color:transparent}
+#ctl button.on{transform:scale(.94);filter:brightness(1.5)}
+#gu,#gd{bottom:calc(26px + env(safe-area-inset-bottom,0px));width:96px;height:72px;border-radius:16px;line-height:1.1}#gd{left:14px}#gu{left:118px}
+#cl{right:140px;bottom:calc(26px + env(safe-area-inset-bottom,0px));width:104px;height:78px;border-radius:18px;background:#0a4fd1c0!important}
+#th{right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;background:#e4002bd0!important}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font:700 clamp(1.2rem,4vw,2rem) 'Chakra Petch',sans-serif;color:#ffd24a;text-shadow:0 2px 12px #000;opacity:0;pointer-events:none;white-space:nowrap}
+#toast.on{animation:tt 1.8s forwards}
+@keyframes tt{10%{opacity:1;transform:translateX(-50%) scale(1.1)}80%{opacity:1}100%{opacity:0}}
+#rot{position:fixed;inset:0;z-index:9;background:#0b0d1a;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:1.4rem;font-weight:700}
+@media (orientation:portrait) and (max-width:700px){#rot{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ctl" hidden>
+  <button id="gu">▲ Gear up</button><button id="gd">▼ Gear down</button>
+  <button id="cl">Clutch</button><button id="th">Throttle</button>
+</div>
+<div id="ui"></div><div id="toast" role="status"></div>
+<div id="rot">🔄 Rotate your phone to landscape to race</div>
+<script>
+(function(){
+var cv=document.getElementById('cv'),c=cv.getContext('2d'),W,H,PPM;
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(x){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]})}
+function now(){return performance.now()/1000}
+function toast(t){var e=$('toast');e.textContent=t;e.className='';void e.offsetWidth;e.className='on'}
+function size(){var d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0);PPM=H/11}
+addEventListener('resize',size);size();
+
+/* ---------- cars & physics ---------- */
+var LEN=402,TOP=[0,62,100,140,182,228,275],AGB=[0,12,9,6.8,5.2,4.2,3.4];
+var CARS=[
+{n:'BMW M2',d:'RWD · 460 hp coupe',c:'#d3202e',pw:.93,gr:9.0,sp:.97,wb:2.75,o:[.9,.93],x:[.3,.75,1.55,2.3],h:1.43,bl:.76,dk:.72,hd:.66,dr:2},
+{n:'BMW M3',d:'RWD · 510 hp sedan',c:'#1f7a5a',pw:1.0,gr:9.4,sp:1,wb:2.86,o:[.95,1.0],x:[.1,.7,1.65,2.4],h:1.44,bl:.77,dk:.72,hd:.66,dr:4},
+{n:'BMW M4',d:'RWD · 510 hp coupe',c:'#f2c200',pw:1.03,gr:9.8,sp:1,wb:2.86,o:[.95,1.0],x:[.25,.85,1.7,2.42],h:1.39,bl:.75,dk:.72,hd:.65,dr:2},
+{n:'BMW M5',d:'AWD · 625 hp sedan',c:'#1c4fd1',pw:1.13,gr:11.6,sp:1.03,wb:2.99,o:[1.0,1.05],x:[.1,.75,1.75,2.55],h:1.5,bl:.8,dk:.76,hd:.7,dr:4},
+{n:'BMW M8',d:'AWD · 625 hp coupe',c:'#2a2f4a',pw:1.17,gr:11.4,sp:1.05,wb:2.83,o:[1.0,1.0],x:[.45,1.0,1.62,2.4],h:1.36,bl:.74,dk:.68,hd:.62,dr:2}];
+CARS.forEach(function(k){k.rl=7200;k.rpk=TOP.map(function(t){return t?k.rl/(t*k.sp):0});k.ag=AGB.map(function(a){return a*k.pw})});
+function tq(r,k){var x=Math.min(1,Math.max(0,(r-1500)/(k.rl-1500)));return .7+.3*Math.sin(Math.PI*x)}
+function mk(car){return {car:car,x:0,v:0,rpm:900,g:1,cut:0,spin:0,wh:0,wa:0,thv:0,pt:0,sl:0,a:0,br:false}}
+function step(b,dt,thr,cl){
+ var k=b.car,wr=b.v*3.6*k.rpk[b.g],eng=!cl;
+ if(b.cut>0)b.cut-=dt;if(b.spin>0)b.spin-=dt;
+ if(!eng){b.rpm+=((900+thr*(k.rl-900))-b.rpm)*Math.min(1,dt*(thr>0?5:3))}
+ else{
+  if(wr>k.rl+700){b.v=(k.rl+700)/k.rpk[b.g]/3.6;wr=k.rl+700}
+  if(b.rpm>wr)b.rpm=Math.max(wr,b.rpm-(thr>.2?4500:6000)*dt);else b.rpm=wr;
+  if(b.rpm<900)b.rpm=900}
+ var a=0,er=(eng&&b.v<6)?Math.max(b.rpm,2800):b.rpm;
+ if(eng&&b.cut<=0&&b.rpm<k.rl+200)a=Math.min(thr*tq(er,k)*k.ag[b.g],b.spin>0?6.5:k.gr);
+ a-=.00026*b.v*b.v+.2+(eng&&thr<.05?1.2:0)+(eng?0:.3);
+ b.v=Math.max(0,b.v+a*dt);b.x+=b.v*dt;
+ b.a=a;b.br=b.v>1&&a<-4;
+ b.pt+=((a<-4?Math.min(.06,(-a-4)*.006):0)-b.pt)*Math.min(1,dt*8);
+ b.sl=(eng&&b.v<12&&thr>.3)?Math.min(1,Math.max(0,(b.rpm-wr)/2500)):0;
+ b.wh+=(Math.max(0,Math.min(.9,(a-5)/5))-b.wh)*Math.min(1,dt*6);
+ b.wa+=b.v*dt/.34}
+
+/* ---------- state ---------- */
+var S='menu',mode='ai',sel=1,me=null,op,ai,t0,tg,pen=0,fs=false,fin=null,ofin=null,rt=0,pcl=false,last=0,sendT=0,peer=null,conn=null,netId=0,inp={cl:false,th:false};
+try{var sv=+localStorage.getItem('bmwcar');if(sv>=0&&sv<CARS.length)sel=sv}catch(e){}
+
+function shift(b,d,mine){var ng=b.g+d;if(ng<1||ng>6)return;if(mine&&!inp.cl){b.cut=.5;toast('Pull the clutch to shift!')}b.g=ng}
+function gear(d){if(S==='count'||S==='run')shift(me,d,true)}
+
+function startRace(m){mode=m;me=mk(CARS[sel]);op=mk(CARS[m==='ai'?Math.random()*CARS.length|0:sel]);
+ var k=op.car;ai={react:.2+Math.random()*.3,go:false,sh:0,at:k.rl*(.9+Math.random()*.06)};
+ pen=0;fs=false;fin=null;ofin=null;rt=0;tg=null;t0=now();pcl=inp.cl;S='count';
+ ui('');$('ctl').hidden=false}
+
+function aiCtl(dt){
+ if(!ai.go){if(S==='run'&&now()-tg>=ai.react)ai.go=true;else return {t:.58,c:true}}
+ if(ai.sh>0){ai.sh-=dt;if(ai.sh<=0&&op.g<6)op.g++;return {t:0,c:true}}
+ if(op.rpm>ai.at&&op.g<6){ai.sh=.2;return {t:0,c:true}}
+ return {t:1,c:false}}
+
+var smoke=[];
+function emit(b,l){if((b.spin>0||b.sl>.7)&&b.v<20&&Math.random()<.6)smoke.push({x:b.x-.1,l:l,y:0,vy:-(15+Math.random()*25),a:.55,r:5+Math.random()*6})}
+function update(dt){
+ var t=now();
+ for(var i=smoke.length-1;i>=0;i--){var p=smoke[i];p.y+=p.vy*dt;p.a-=dt*.7;p.r+=dt*14;if(p.a<=0)smoke.splice(i,1)}
+ if(me&&(S==='count'||S==='run')){emit(me,'m');emit(op,'o')}
+ if(S==='count'&&t-t0>=3.4){S='run';tg=t;toast('GO!')}
+ if(S!=='count'&&S!=='run')return;
+ var done=!!fin,k=me.car,cl=done?true:inp.cl,tgt=done?0:(inp.th?1:0);
+ me.thv+=(tgt-me.thv)*Math.min(1,dt*9);
+ if(pcl&&!inp.cl&&me.v<2&&!done){var r=me.rpm;
+  if(r>.45*k.rl&&r<.75*k.rl)toast('Perfect launch!');else if(r>=.88*k.rl){toast('Wheelspin!');me.spin=.6}else if(r<.28*k.rl)toast('Bog! Rev higher')}
+ pcl=inp.cl;
+ step(me,dt,me.thv,cl);
+ if(done){me.v=Math.max(0,me.v-9*dt);me.br=me.v>1;me.pt+=((me.v>1?.05:0)-me.pt)*Math.min(1,dt*8)}
+ if(S==='count'&&me.x>1.5&&!fs){fs=true;pen=2;toast('False start! +2s')}
+ if(S==='run'&&!rt&&me.v>.5)rt=t-tg;
+ if(!fin&&me.x>=LEN&&S==='run'){fin={t:t-tg+pen,sp:me.v*3.6};if(conn&&conn.open)conn.send({t:'f',tm:fin.t,s:fin.sp});toast('FINISH!')}
+ if(mode==='ai'){var q=aiCtl(dt);op.thv+=(q.t-op.thv)*Math.min(1,dt*9);step(op,dt,op.thv,q.c);
+  if(!ofin&&op.x>=LEN&&S==='run')ofin={t:t-tg,sp:op.v*3.6};
+  if(ofin){op.v=Math.max(0,op.v-9*dt);op.br=op.v>1;op.pt+=((op.v>1?.05:0)-op.pt)*Math.min(1,dt*8)}}
+ else{op.x+=op.v*dt;op.wa+=op.v*dt/.34;
+  sendT+=dt;if(sendT>.05&&conn&&conn.open){sendT=0;conn.send({t:'p',x:me.x,v:me.v,r:me.rpm,g:me.g,w:me.wh,k:sel})}}
+ if(fin&&ofin&&S==='run'){S='done';setTimeout(result,900)}}
+
+/* ---------- drawing ---------- */
+function sx(w){return W*.3+(w-me.x)*PPM}
+function shade(h,a){var n=parseInt(h.slice(1),16),r=n>>16,g=n>>8&255,bl=n&255,t=a<0?0:255,p=Math.abs(a);return 'rgb('+Math.round((t-r)*p+r)+','+Math.round((t-g)*p+g)+','+Math.round((t-bl)*p+bl)+')'}
+function carDraw(x,gy,s,k,b){
+ var u=PPM*s,R=.34*u,wb=k.wb,o0=k.o[0],o1=k.o[1],ra=k.x[0],rb=k.x[1],rc=k.x[2],rd=k.x[3],roof=k.h-.34,bl=k.bl,dk=k.dk,hd=k.hd,fx=wb+k.o[1];
+ function M(a,y){c.moveTo(a*u,-y*u)}function Lh(a,y){c.lineTo(a*u,-y*u)}function Q(a,y,d,e){c.quadraticCurveTo(a*u,-y*u,d*u,-e*u)}
+ function P(p){c.beginPath();p.forEach(function(q,i){c[i?'lineTo':'moveTo'](q[0]*u,-q[1]*u)});c.closePath();c.fill()}
+ function wheel(px){var cx=px*u,i,a,d;
+  c.fillStyle='#050507';c.beginPath();c.arc(cx,0,R*1.22,0,6.283);c.fill();
+  c.fillStyle='#0e0e12';c.beginPath();c.arc(cx,0,R,0,6.283);c.fill();
+  c.strokeStyle='#22232b';c.lineWidth=R*.1;c.beginPath();c.arc(cx,0,R*.9,0,6.283);c.stroke();
+  c.fillStyle='#2c3039';c.beginPath();c.arc(cx,0,R*.68,0,6.283);c.fill();
+  c.strokeStyle='#cfd6e2';c.lineWidth=Math.max(1,R*.05);c.beginPath();c.arc(cx,0,R*.68,0,6.283);c.stroke();
+  c.strokeStyle='#1c6cff';c.lineWidth=R*.16;c.beginPath();c.arc(cx,0,R*.42,-1.25,-.25);c.stroke();
+  c.strokeStyle='#aab3c2';c.lineWidth=Math.max(1,R*.06);
+  for(i=0;i<5;i++){a=b.wa+i*1.2566;[-.09,.09].forEach(function(d){c.beginPath();c.moveTo(cx+Math.cos(a)*R*.12,Math.sin(a)*R*.12);c.lineTo(cx+Math.cos(a+d)*R*.66,Math.sin(a+d)*R*.66);c.stroke()})}
+  c.fillStyle='#10131a';c.beginPath();c.arc(cx,0,R*.12,0,6.283);c.fill()}
+ c.fillStyle='#0007';c.beginPath();c.ellipse(x+(wb/2)*u,gy,3*u,.2*u,0,0,6.283);c.fill();
+ var tt=now(),amp=((b.v<8?1:.15)*(b.rpm/k.rl)+b.sl*1.4)*1.3*s;
+ c.save();c.translate(x+Math.sin(tt*70+k.pw*9)*amp*.5,gy-R+Math.sin(tt*95)*amp);c.rotate(-b.wh*.07+b.pt+Math.sin(tt*22)*b.sl*.014);
+ var g=c.createLinearGradient(0,-roof*u,0,-.15*u);g.addColorStop(0,shade(k.c,.35));g.addColorStop(.45,k.c);g.addColorStop(1,shade(k.c,-.5));
+ c.fillStyle=g;c.beginPath();
+ M(-o0,.2);Lh(-o0,dk-.1);Q(-o0,dk,-o0+.18,dk);Lh(ra,dk+.01);Q(ra+(rb-ra)*.3,roof+.01,rb+.06,roof);Lh(rc,roof);Q(rc+(rd-rc)*.75,roof-.01,rd,hd+.04);Lh(fx-.65,hd);Q(fx-.12,hd-.01,fx,hd-.13);Lh(fx,.26);Lh(fx-.1,.18);Lh(-o0+.12,.18);c.closePath();c.fill();
+ c.strokeStyle='rgba(255,255,255,.4)';c.lineWidth=Math.max(1,.02*u);c.beginPath();M(-o0+.1,dk-.04);Lh(rd+.2,bl-.04);c.stroke();
+ var wg=c.createLinearGradient(0,-roof*u,0,-bl*u);wg.addColorStop(0,'#2d4f77');wg.addColorStop(1,'#08111d');c.fillStyle=wg;
+ P([[rd-.1,bl+.01],[rc+.03,roof-.07],[rb+.02,roof-.07],[ra+.4,bl+.01]]);c.strokeStyle='#0b0c10';c.lineWidth=.03*u;c.stroke();
+ c.fillStyle='rgba(255,255,255,.13)';P([[rc-.25,roof-.07],[rc-.05,roof-.07],[rc-.42,bl+.01],[rc-.62,bl+.01]]);
+ c.fillStyle='#0b0c10';c.fillRect(((rb+rc)/2-.03)*u,-(roof-.07)*u,.06*u,(roof-.08-bl)*u);
+ c.fillStyle=shade(k.c,.05);P([[ra+.4,bl+.01],[ra+.3,bl+.1],[ra+.46,bl+.1]]);
+ c.strokeStyle='rgba(0,0,0,.45)';c.lineWidth=Math.max(1,.012*u);
+ var dl=k.dr===4?[wb-.55,(rb+rc)/2,ra+.55]:[wb-.55,ra+.7];
+ dl.forEach(function(xx){c.beginPath();M(xx,bl);Lh(xx,.3);c.stroke()});
+ c.fillStyle='#0009';dl.forEach(function(xx){c.fillRect((xx-.3)*u,-(bl-.07)*u,.16*u,.025*u)});
+ c.fillStyle=shade(k.c,-.1);P([[rd+.08,bl+.04],[rd+.3,bl+.06],[rd+.28,bl+.15],[rd+.1,bl+.15]]);
+ c.fillStyle='#12141a';P([[.4,.31],[wb-.4,.31],[wb-.4,.2],[.4,.2]]);
+ ['#53a0e8','#1d3a8f','#e4002b'].forEach(function(col,i){c.fillStyle=col;c.fillRect(.55*u,-(.45-i*.035)*u,(wb-1.1)*u,.025*u)});
+ c.fillStyle='#0a0a0d';for(var i=0;i<3;i++)c.fillRect((wb+.55)*u,-(.44+i*.045)*u,.25*u,.018*u);
+ c.fillStyle='#e8f1ff';P([[fx-.55,hd-.06],[fx-.02,hd-.12],[fx,hd-.2],[fx-.5,hd-.18]]);
+ c.fillStyle='#8fc4ff';c.fillRect((fx-.5)*u,-(hd-.12)*u,.45*u,.018*u);
+ c.fillStyle=b.br?'#ff5a5a':'#a51a1a';P([[-o0,dk-.04],[-o0+.28,dk-.02],[-o0+.28,dk-.12],[-o0,dk-.17]]);
+ c.fillStyle='#0a0a0d';c.fillRect((fx-.09)*u,-.46*u,.09*u,.1*u);c.fillRect((fx-.1)*u,-.32*u,.1*u,.06*u);c.fillRect((fx-.35)*u,-.21*u,.37*u,.04*u);
+ c.fillStyle=shade(k.c,-.35);P([[-o0+.02,dk+.01],[-o0+.34,dk+.02],[-o0+.34,dk+.07],[-o0,dk+.1]]);
+ c.fillStyle='#8a8f99';c.fillRect((-o0-.02)*u,-.3*u,.06*u,.08*u);
+ wheel(0);wheel(wb);c.restore()}
+
+function skyline(off,col,sc,seed){c.fillStyle=col;var x=-((off)%400*sc)-400*sc;
+ for(var i=0;x<W+50;i++){var w=(40+((i*37+seed)%50))*sc,h=(50+((i*53+seed)%90))*sc;c.fillRect(x,H*.4-h,w,h);x+=w+4*sc}}
+
+function mix(p,q,t){return 'rgb('+Math.round(p[0]+(q[0]-p[0])*t)+','+Math.round(p[1]+(q[1]-p[1])*t)+','+Math.round(p[2]+(q[2]-p[2])*t)+')'}
+function gauge(){
+ var r=Math.min(H*.21,W*.14),cx=W/2,cy=H-r-10,a0=Math.PI*.75,sp=Math.PI*1.5,kmh=me.v*3.6,f=Math.min(1,kmh/300),rf=Math.min(1,me.rpm/(me.car.rl+300));
+ var tc=Math.min(1,Math.max(0,(kmh-110)/120)),col=mix([255,45,58],[40,190,255],tc);
+ c.fillStyle='#070a16d8';c.beginPath();c.arc(cx,cy,r,0,6.283);c.fill();
+ c.lineWidth=r*.02;c.lineCap='butt';c.strokeStyle='#ffffff1c';c.beginPath();c.arc(cx,cy,r*.85,a0,a0+sp);c.stroke();
+ c.strokeStyle=rf>.9?'#ffffff':'#ffffff66';c.beginPath();c.arc(cx,cy,r*.85,a0,a0+sp*rf);c.stroke();
+ c.lineWidth=r*.06;c.strokeStyle='#ffffff14';c.beginPath();c.arc(cx,cy,r*.94,a0,a0+sp);c.stroke();
+ c.shadowColor=col;c.shadowBlur=tc*26;c.strokeStyle=col;c.beginPath();c.arc(cx,cy,r*.94,a0,a0+sp*Math.max(.003,f));c.stroke();
+ c.shadowBlur=0;c.lineWidth=2;c.font='700 '+(r*.1)+'px Chakra Petch';c.textAlign='center';
+ for(var i=0;i<=12;i++){var a=a0+sp*i/12,big=i%2===0,q=big?.66:.71;c.strokeStyle='#fff';c.beginPath();c.moveTo(cx+Math.cos(a)*r*q,cy+Math.sin(a)*r*q);c.lineTo(cx+Math.cos(a)*r*.78,cy+Math.sin(a)*r*.78);c.stroke();
+  if(big){c.fillStyle='#fff';c.fillText(i*25,cx+Math.cos(a)*r*.54,cy+Math.sin(a)*r*.54+r*.035)}}
+ var na=a0+sp*f;c.shadowColor=col;c.shadowBlur=6+tc*24;c.strokeStyle=col;c.lineWidth=r*.04;c.lineCap='round';c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(na)*r*.8,cy+Math.sin(na)*r*.8);c.stroke();
+ c.fillStyle=col;c.beginPath();c.arc(cx,cy,r*.07,0,6.283);c.fill();
+ c.font='700 '+(r*.36)+'px Chakra Petch';c.fillStyle=col;c.fillText(Math.round(kmh),cx,cy+r*.38);
+ c.shadowBlur=0;c.font='600 '+(r*.12)+'px Chakra Petch';c.fillStyle='#9fb4d8';c.fillText('km/h',cx,cy+r*.52);
+ c.fillStyle='#fff';c.font='700 '+(r*.26)+'px Chakra Petch';c.fillText(me.g,cx,cy+r*.84);
+ if(me.rpm>me.car.rl*.9&&S!=='done'&&Math.floor(now()*10)%2){c.fillStyle='#fff';c.font='700 '+(r*.24)+'px Chakra Petch';c.fillText('SHIFT!',cx,cy-r-8)}}
+
+function draw(){
+ var t=now(),hz=H*.4,y1=H*.47,y2=H*.78,fl=H*.547,nl=H*.703,g=c.createLinearGradient(0,0,0,hz);
+ g.addColorStop(0,'#1b2a49');g.addColorStop(.6,'#c2476a');g.addColorStop(1,'#ffb36b');c.fillStyle=g;c.fillRect(0,0,W,hz);
+ c.fillStyle='#ffe9a8';c.beginPath();c.arc(W*.75,hz-H*.06,H*.07,0,6.283);c.fill();
+ var cx=me.x*PPM;
+ skyline(cx*.05,'#3a2a5a',H/400,7);skyline(cx*.12,'#271c42',H/330,31);
+ c.fillStyle='#1d3a2a';c.fillRect(0,hz,W,H-hz);
+ c.fillStyle='#2a2d34';c.fillRect(0,y1,W,y2-y1);
+ c.fillStyle='#fff';c.fillRect(0,y1,W,3);c.fillRect(0,y2-3,W,3);
+ var dash=5*PPM,off=-(cx%(dash*2));for(var x=off-dash*2;x<W;x+=dash*2)c.fillRect(x,(fl+nl)/2-2,dash,4);
+ for(var i=0;i<=LEN/18;i++){var tx=sx(i*18+6);if(tx<-60||tx>W+60)continue;c.fillStyle='#4a2f1d';c.fillRect(tx-3,y1-H*.07,6,H*.07);c.fillStyle='#2f7a45';c.beginPath();c.arc(tx,y1-H*.09,H*.045,0,6.283);c.fill()}
+ for(i=1;i<4;i++){var mx=sx(i*100);if(mx>-80&&mx<W+80){c.fillStyle='#ffffffdd';c.fillRect(mx-22,y1-H*.17,44,H*.045);c.fillStyle='#111';c.font='700 '+H*.03+'px Chakra Petch';c.textAlign='center';c.fillText(i*100+'m',mx,y1-H*.138)}}
+ var s0=sx(0);if(s0>-20&&s0<W+20){c.fillStyle='#fff';c.fillRect(s0,y1,6,y2-y1)}
+ var f0=sx(LEN);if(f0>-80&&f0<W+80){var n=12,hh=(y2-y1)/n;for(i=0;i<n;i++){c.fillStyle=i%2?'#fff':'#111';c.fillRect(f0,y1+i*hh,10,hh);c.fillStyle=i%2?'#111':'#fff';c.fillRect(f0+10,y1+i*hh,10,hh)}
+  c.fillStyle='#e4002b';c.fillRect(f0-30,y1-H*.2,6,H*.2);c.fillRect(f0+44,y1-H*.2,6,H*.2);c.fillRect(f0-30,y1-H*.22,80,H*.05);c.fillStyle='#fff';c.font='700 '+H*.03+'px Chakra Petch';c.textAlign='center';c.fillText('FINISH',f0+10,y1-H*.185)}
+ if(me.v>35){c.strokeStyle='#ffffff40';c.lineWidth=2;for(i=0;i<10;i++){var ly=hz+Math.random()*(H-hz),lx=Math.random()*W;c.beginPath();c.moveTo(lx,ly);c.lineTo(lx-me.v*1.6,ly);c.stroke()}}
+ smoke.forEach(function(p){var gy=(p.l==='m'?nl:fl)+H*.03,px=sx(p.x);c.fillStyle='rgba(220,220,225,'+p.a+')';c.beginPath();c.arc(px,gy-6+p.y,p.r,0,6.283);c.fill()});
+ var ox=sx(op.x);
+ if(ox>-320&&ox<W+250)carDraw(ox,fl+H*.03,.88,op.car,op);
+ else{var d=op.x-me.x;c.fillStyle='#ff2d55';c.font='700 '+H*.035+'px Chakra Petch';c.textAlign=d>0?'right':'left';c.fillText(d>0?'Opponent +'+Math.round(d)+'m ▶':'◀ Opponent '+Math.round(d)+'m',d>0?W-14:14,fl)}
+ carDraw(W*.3,nl+H*.03,1,me.car,me);
+ var bw=W*.4,bx=W*.3,by=H*.04;c.fillStyle='#ffffff30';c.fillRect(bx,by,bw,8);
+ c.fillStyle='#ff2d55';c.fillRect(bx+Math.min(1,op.x/LEN)*bw-4,by-3,8,14);c.fillStyle='#1c8dff';c.fillRect(bx+Math.min(1,me.x/LEN)*bw-4,by-3,8,14);
+ c.fillStyle='#fff';c.font='600 '+H*.03+'px Chakra Petch';c.textAlign='left';c.fillText(Math.max(0,Math.round(LEN-me.x))+' m',bx+bw+12,by+9);
+ if(S==='count'||(S==='run'&&t-tg<1.2)){var e=t-t0,lx0=W/2-H*.12;c.fillStyle='#10121c';c.fillRect(lx0-H*.05,H*.1,H*.24+H*.1,H*.09);
+  for(i=0;i<3;i++){c.fillStyle=S==='run'?'#27e06a':(e>.6+i*.8?'#ff2d2d':'#401010');c.beginPath();c.arc(lx0+i*H*.12,H*.145,H*.03,0,6.283);c.fill()}}
+ if(S==='count'){c.fillStyle='#fff';c.font='700 '+H*.04+'px Chakra Petch';c.textAlign='center';c.fillText('Hold CLUTCH + THROTTLE. Release clutch on GREEN',W/2,H*.33)}
+ gauge();
+ if(fin&&!ofin&&S==='run'){c.fillStyle='#fff';c.font='700 '+H*.05+'px Chakra Petch';c.textAlign='center';c.fillText('Finished: '+fin.t.toFixed(2)+' s. Waiting for opponent…',W/2,H*.3)}}
+
+var pv={wa:0,wh:0,rpm:1600,v:0,sl:0,pt:0,br:false};
+function preview(dt){
+ var g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b2a49');g.addColorStop(.55,'#c2476a');g.addColorStop(.8,'#ffb36b');g.addColorStop(.8,'#23262e');g.addColorStop(1,'#14161b');c.fillStyle=g;c.fillRect(0,0,W,H);
+ var k=CARS[sel],s=Math.min(2.2,W*.4/(4.8*PPM));pv.wa+=dt*6;
+ c.fillStyle='#ffffff22';c.fillRect(0,H*.8,W,2);
+ carDraw(W*.06,H*.74+Math.sin(now()*3)*1,s,k,pv)}
+
+function loop(ts){var dt=Math.min((ts-last)/1000||.016,.05);last=ts;if(me){update(dt);draw()}else preview(dt);requestAnimationFrame(loop)}
+
+/* ---------- screens ---------- */
+function ui(h,r){var e=$('ui');e.className=r?'r':'';e.innerHTML=h?'<div class="card">'+h+'</div>':''}
+function clearHash(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+function menu(){S='menu';me=null;$('ctl').hidden=true;closeNet();
+ var h=location.hash.slice(1).toUpperCase();if(/^[A-Z0-9]{4}$/.test(h))return joinUI(h);
+ ui('<h1>BMW <em>Drag Race</em></h1><p>400 m straight race. Pick your BMW, then beat the computer or challenge a friend online.</p><button class="btn ghost" id="pk">🚗 Your car: '+CARS[sel].n+' (change)</button><button class="btn" id="ai">🏁 Race the computer</button><button class="btn red" id="hs">🌐 Create room</button><button class="btn ghost" id="jn">🔑 Join with code</button><button class="btn ghost" id="dc">🔗 Direct connect (no server)</button><div class="how"><b>Launch:</b> hold Clutch + Throttle to about 4 on the dial. On green, release the clutch. Shift near 7: clutch, ▲, release.<br>Keys: Space clutch · ↑/W throttle · E up · Q down</div>',1);
+ $('pk').onclick=pick;$('ai').onclick=function(){startRace('ai')};$('hs').onclick=hostRoom;$('jn').onclick=function(){joinUI('')};$('dc').onclick=directMenu}
+
+function pick(){S='pick';var k=CARS[sel];
+ function bar(l,v){return '<div class="st"><span>'+l+'</span><i><b style="width:'+Math.round(v*100)+'%"></b></i></div>'}
+ ui('<h1>Choose your <em>BMW</em></h1><h2 style="margin:.2em 0">'+k.n+'</h2><p style="margin:.2em 0 .6em">'+k.d+'</p>'+bar('Power',(k.pw-.8)/.45)+bar('Grip',(k.gr-8)/4.5)+bar('Top speed',(k.sp-.9)/.2)+'<div class="row"><button class="btn ghost" id="pv">◀</button><button class="btn ghost" id="nx">▶</button></div><button class="btn" id="ok">Select ✔</button>',1);
+ $('pv').onclick=function(){sel=(sel+CARS.length-1)%CARS.length;pick()};$('nx').onclick=function(){sel=(sel+1)%CARS.length;pick()};
+ $('ok').onclick=function(){try{localStorage.setItem('bmwcar',sel)}catch(e){}menu()}}
+
+function joinUI(code){ui('<h1>Join a <em>race</em></h1><p>Enter the 4-character room code from your friend.</p><input id="cd" maxlength="4" value="'+esc(code)+'" placeholder="ABCD" aria-label="Room code" autocomplete="off"><button class="btn" id="go">Join race</button><button class="btn ghost" id="bk">Back</button>',1);
+ $('go').onclick=function(){var v=$('cd').value.trim().toUpperCase();if(v.length!==4)return toast('Enter 4 characters');joinRoom(v)};
+ $('bk').onclick=function(){clearHash();menu()}}
+
+function fail(msg,retry){ui('<h1>Room <em>problem</em></h1><p id="err">'+esc(msg)+'</p><button class="btn" id="rt">Try again</button><button class="btn red" id="dc">🔗 Use direct connect (no server)</button><button class="btn ghost" id="bk">Back to menu</button>',1);
+ $('rt').onclick=retry;$('dc').onclick=directMenu;$('bk').onclick=function(){clearHash();menu()}}
+
+function lobby(code){var url=location.href.split('#')[0]+'#'+code,msg='Race me in BMW Drag Race! Room code: '+code+' '+url;
+ ui('<h1>Room <em>ready</em></h1><p>Share this code with your friend:</p><div class="code">'+code+'</div><p>Waiting for your friend to join. Keep this screen open.</p><a class="btn" style="background:linear-gradient(135deg,#7bf29a,#25d366);color:#04210f" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(msg)+'">💬 Send on WhatsApp</a><button class="btn ghost" id="cp">📋 Copy link</button><button class="btn ghost" id="bk">Cancel</button>',1);
+ $('cp').onclick=function(){var b=this;try{navigator.clipboard.writeText(url).then(function(){b.textContent='✅ Copied!'},function(){b.textContent=url})}catch(e){b.textContent=url}};
+ $('bk').onclick=menu}
+
+function result(){S='done';var w=fin.t<ofin.t,who=mode==='ai'?'Computer ('+op.car.n+')':'Friend ('+op.car.n+')';
+ ui('<h1>'+(w?'🏆 You win!':'😤 You lost')+'</h1><p>Your time <b>'+fin.t.toFixed(2)+' s</b>'+(pen?' (incl. +2s false start)':'')+'<br>Top speed '+Math.round(fin.sp)+' km/h · Reaction '+(rt?rt.toFixed(2)+' s':'n/a')+'<br>'+esc(who)+': <b>'+ofin.t.toFixed(2)+' s</b> · '+Math.round(ofin.sp)+' km/h</p><button class="btn" id="ag">Race again</button><button class="btn ghost" id="mn">Menu</button>',1);
+ $('ag').onclick=function(){if(conn&&conn.open)conn.send({t:'go'});startRace(mode)};$('mn').onclick=menu}
+
+/* ---------- online (PeerJS room codes) ---------- */
+var AL='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+var PCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]}};
+var dpc=null;
+function closeNet(){netId++;try{if(dpc)dpc.close()}catch(e){}dpc=null;try{if(conn)conn.close()}catch(e){}try{if(peer)peer.destroy()}catch(e){}conn=null;peer=null}
+function loadPeer(ok,bad){if(window.Peer)return ok();
+ var u=['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js','https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'],i=0;
+ (function t(){if(i>=u.length)return bad();var s=document.createElement('script');s.src=u[i++];s.onload=function(){window.Peer?ok():t()};s.onerror=t;document.head.appendChild(s)})()}
+
+function hostRoom(){closeNet();var my=netId;
+ ui('<h1>Creating <em>room</em>…</h1><p>Connecting to the room server…</p><button class="btn ghost" id="bk">Cancel</button>',1);$('bk').onclick=menu;
+ loadPeer(function(){if(my!==netId)return;
+  var code='';for(var i=0;i<4;i++)code+=AL[Math.random()*AL.length|0];
+  var to=setTimeout(function(){if(my===netId)fail('Could not reach the room server. Check your internet connection (or turn off VPN/ad blocker) and try again.',hostRoom)},12000);
+  try{peer=new Peer('sbr-'+code,PCFG)}catch(e){return fail('Online play is not supported in this browser.',hostRoom)}
+  peer.on('open',function(){clearTimeout(to);if(my===netId)lobby(code)});
+  peer.on('error',function(e){clearTimeout(to);if(my!==netId)return;if(e.type==='unavailable-id')hostRoom();else fail('Connection problem ('+e.type+'). Please try again.',hostRoom)});
+  peer.on('connection',function(cn){if(my!==netId||conn)return;conn=cn;wire(cn,true,my)})},
+ function(){if(my===netId)fail('Could not load the online library. Check your internet connection and try again.',hostRoom)})}
+
+function joinRoom(code){closeNet();var my=netId;
+ ui('<h1>Joining <em>'+esc(code)+'</em>…</h1><p>Connecting…</p><button class="btn ghost" id="bk">Cancel</button>',1);$('bk').onclick=function(){clearHash();menu()};
+ var retry=function(){joinRoom(code)};
+ loadPeer(function(){if(my!==netId)return;
+  var to=setTimeout(function(){if(my===netId)fail('Could not connect to the room. Ask your friend to keep the room screen open, then try again.',retry)},15000);
+  try{peer=new Peer(PCFG)}catch(e){return fail('Online play is not supported in this browser.',retry)}
+  peer.on('open',function(){if(my!==netId)return;conn=peer.connect('sbr-'+code,{reliable:true});wire(conn,false,my,to)});
+  peer.on('error',function(e){clearTimeout(to);if(my!==netId)return;fail(e.type==='peer-unavailable'?'Room not found. Check the code and make sure your friend created the room.':'Connection problem ('+e.type+'). Please try again.',retry)})},
+ function(){if(my===netId)fail('Could not load the online library. Check your internet connection and try again.',retry)})}
+
+/* ---------- direct connect: no room server, swap two codes ---------- */
+function b64e(buf){var t='';new Uint8Array(buf).forEach(function(x){t+=String.fromCharCode(x)});return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64d(t){t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';var q=atob(t),u=new Uint8Array(q.length);for(var i=0;i<q.length;i++)u[i]=q.charCodeAt(i);return u}
+function pack(o){var u=new TextEncoder().encode(JSON.stringify(o));
+ if(window.CompressionStream){var cs=new CompressionStream('deflate-raw'),w=cs.writable.getWriter();w.write(u);w.close();return new Response(cs.readable).arrayBuffer().then(function(b){return 'z'+b64e(b)})}
+ return Promise.resolve('p'+b64e(u))}
+function unpack(t){t=t.replace(/\s+/g,'');var k=t[0],u=b64d(t.slice(1));
+ if(k==='z'){var ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(u);w.close();return new Response(ds.readable).arrayBuffer().then(function(b){return JSON.parse(new TextDecoder().decode(b))})}
+ return Promise.resolve(JSON.parse(new TextDecoder().decode(u)))}
+function iceDone(pc){return new Promise(function(res){if(pc.iceGatheringState==='complete')return res();var t=setTimeout(res,5000);pc.addEventListener('icegatheringstatechange',function(){if(pc.iceGatheringState==='complete'){clearTimeout(t);res()}})})}
+function adapter(dc,pc){var h={},a={open:dc.readyState==='open',send:function(o){if(dc.readyState==='open')dc.send(JSON.stringify(o))},close:function(){try{dc.close();pc.close()}catch(e){}},on:function(e,f){(h[e]=h[e]||[]).push(f)}};
+ function emit(e,d){(h[e]||[]).forEach(function(f){f(d)})}
+ dc.onopen=function(){a.open=true;emit('open')};dc.onmessage=function(m){try{emit('data',JSON.parse(m.data))}catch(e){}};dc.onclose=function(){a.open=false;emit('close')};
+ return a}
+function copyBtn(id,txtId){$(id).onclick=function(){var b=this,t=$(txtId);t.select();try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='✅ Copied!'},function(){document.execCommand('copy');b.textContent='✅ Copied!'})}catch(e){try{document.execCommand('copy');b.textContent='✅ Copied!'}catch(x){}}}}
+function directMenu(){closeNet();
+ ui('<h1>Direct <em>connect</em></h1><p>No room server needed. You and your friend swap two codes (for example on WhatsApp).</p><button class="btn red" id="dh">I am the host</button><button class="btn" id="dj">I am joining</button><button class="btn ghost" id="bk">Back</button>',1);
+ $('dh').onclick=directHost;$('dj').onclick=directJoin;$('bk').onclick=menu}
+function directHost(){closeNet();var my=netId;
+ if(!window.RTCPeerConnection)return fail('This browser does not support direct connections.',directHost);
+ ui('<h1>Direct <em>host</em></h1><p>Creating your code…</p><button class="btn ghost" id="bk">Cancel</button>',1);$('bk').onclick=menu;
+ var pc=dpc=new RTCPeerConnection(PCFG.config),dc=pc.createDataChannel('g');
+ pc.createOffer().then(function(o){return pc.setLocalDescription(o)}).then(function(){return iceDone(pc)})
+ .then(function(){return pack({type:pc.localDescription.type,sdp:pc.localDescription.sdp})}).then(function(code){
+  if(my!==netId)return;
+  ui('<h1>Direct <em>host</em></h1><p><b>Step 1.</b> Send this code to your friend:</p><textarea id="oc" readonly rows="3">'+code+'</textarea><button class="btn ghost" id="co">📋 Copy code</button><p><b>Step 2.</b> Paste your friend’s reply code here:</p><textarea id="ac" rows="3" placeholder="Paste reply code"></textarea><button class="btn" id="cn">Connect</button><p id="err"></p><button class="btn ghost" id="bk">Cancel</button>',1);
+  copyBtn('co','oc');$('bk').onclick=menu;
+  conn=adapter(dc,pc);wire(conn,true,my);
+  $('cn').onclick=function(){$('err').textContent='Connecting…';unpack($('ac').value).then(function(a){return pc.setRemoteDescription(a)}).catch(function(){$('err').textContent='That code is not valid. Paste the full reply code.'})}})
+ .catch(function(){if(my===netId)fail('Could not create a direct code in this browser.',directHost)})}
+function directJoin(){closeNet();var my=netId;
+ if(!window.RTCPeerConnection)return fail('This browser does not support direct connections.',directJoin);
+ ui('<h1>Direct <em>join</em></h1><p><b>Step 1.</b> Paste the code from the host:</p><textarea id="oc" rows="3" placeholder="Paste host code"></textarea><button class="btn" id="mk">Create reply code</button><p id="err"></p><button class="btn ghost" id="bk">Back</button>',1);
+ $('bk').onclick=menu;
+ $('mk').onclick=function(){$('err').textContent='Working…';var pc=dpc=new RTCPeerConnection(PCFG.config);
+  pc.ondatachannel=function(e){conn=adapter(e.channel,pc);wire(conn,false,my)};
+  unpack($('oc').value).then(function(o){return pc.setRemoteDescription(o)}).then(function(){return pc.createAnswer()}).then(function(a){return pc.setLocalDescription(a)}).then(function(){return iceDone(pc)})
+  .then(function(){return pack({type:pc.localDescription.type,sdp:pc.localDescription.sdp})}).then(function(code){
+   if(my!==netId)return;
+   ui('<h1>Direct <em>join</em></h1><p><b>Step 2.</b> Send this reply code back to the host:</p><textarea id="ac" readonly rows="3">'+code+'</textarea><button class="btn ghost" id="co">📋 Copy code</button><p>Keep this screen open. The race starts when the host taps Connect.</p><button class="btn ghost" id="bk">Cancel</button>',1);
+   copyBtn('co','ac');$('bk').onclick=menu})
+  .catch(function(){$('err').textContent='That code is not valid. Paste the full host code.'})}}
+
+function wire(cn,hostSide,my,to){
+ function opened(){if(my!==netId)return;if(to)clearTimeout(to);clearHash();
+  if(hostSide){cn.send({t:'go'});startRace('online')}else ui('<h1>Connected! ✅</h1><p>Waiting for the host to start the race…</p>',1)}
+ if(cn.open)opened();else cn.on('open',opened);
+ cn.on('data',function(d){if(my!==netId)return;
+  if(d.t==='go')startRace('online');
+  else if(d.t==='p'&&op&&mode==='online'){op.x=d.x;op.v=d.v;op.rpm=d.r;op.g=d.g;op.wh=d.w;if(CARS[d.k])op.car=CARS[d.k]}
+  else if(d.t==='f'){ofin={t:d.tm,sp:d.s};if(fin&&S==='run'){S='done';setTimeout(result,900)}}});
+ cn.on('close',function(){if(my===netId&&S!=='menu'){toast('Friend left the race');menu()}})}
+
+/* ---------- input ---------- */
+var held={};
+function bind(id,k){var e=$(id);e.addEventListener('pointerdown',function(ev){ev.preventDefault();held[ev.pointerId]=k;inp[k]=true;e.classList.add('on')})}
+function rel(ev){var k=held[ev.pointerId];if(k){inp[k]=false;$(k).classList.remove('on');delete held[ev.pointerId]}}
+addEventListener('pointerup',rel);addEventListener('pointercancel',rel);
+bind('cl','cl');bind('th','th');
+$('gu').addEventListener('pointerdown',function(e){e.preventDefault();gear(1);this.classList.add('on')});
+$('gd').addEventListener('pointerdown',function(e){e.preventDefault();gear(-1);this.classList.add('on')});
+['gu','gd'].forEach(function(i){['pointerup','pointercancel'].forEach(function(n){$(i).addEventListener(n,function(){this.classList.remove('on')})})});
+function key(e,v){var k=e.key;
+ if(k===' '){inp.cl=v;$('cl').classList.toggle('on',v)}
+ else if(k==='ArrowUp'||k==='w'||k==='W'){inp.th=v;$('th').classList.toggle('on',v)}
+ else if(v&&!e.repeat&&(k==='e'||k==='E'||k==='ArrowRight'))gear(1);
+ else if(v&&!e.repeat&&(k==='q'||k==='Q'||k==='ArrowLeft'))gear(-1);
+ else return;e.preventDefault()}
+addEventListener('keydown',function(e){key(e,true)});addEventListener('keyup',function(e){key(e,false)});
+addEventListener('blur',function(){inp.cl=false;inp.th=false;held={};$('cl').classList.remove('on');$('th').classList.remove('on')});
+
+menu();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
